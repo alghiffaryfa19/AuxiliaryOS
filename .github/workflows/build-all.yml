@@ -38,13 +38,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEFCONFIG: ${{ inputs.defconfig || 'sm8750_defconfig' }}
-  KMI: ${{ inputs.kmi || 'android15-6.6' }}
-  BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
+  DEFCONFIG: ${{ github.event.inputs.defconfig || 'sm8750_defconfig' }}
+  KMI: ${{ github.event.inputs.kmi || 'android15-6.6' }}
+  BUILD_TYPE: ${{ github.event.inputs.build_type || 'debug' }}
 
 jobs:
   kernel:
-    name: Build Kernel (${{ inputs.defconfig || 'sm8750_defconfig' }})
+    name: Build Kernel
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout AuxiliaryOS
@@ -129,7 +129,7 @@ jobs:
           if-no-files-found: error
 
   kexec-module:
-    name: Build kexec-into-auxos.ko (${{ inputs.kmi || 'android15-6.6' }})
+    name: Build kexec-into-auxos.ko
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout AuxiliaryOS
@@ -220,17 +220,19 @@ jobs:
           cp downloaded-artifacts/kexec-module-artifacts/kexec-into-auxos.ko "${PREBUILT}/assets/modules/${KMI}/"
           cp downloaded-artifacts/fs-tools-artifacts/lib*.so "${PREBUILT}/jniLibs/arm64-v8a/"
 
-      - name: Checkout private prebuilts (if PREBUILTS_TOKEN is set)
-        if: ${{ secrets.PREBUILTS_TOKEN != '' }}
-        uses: actions/checkout@v4
-        with:
-          repository: alghiffaryfa19/AuxiliaryOS-prebuilts
-          token: ${{ secrets.PREBUILTS_TOKEN }}
-          path: private-prebuilts
-
-      - name: Merge private prebuilts (wintool & Windows drivers)
-        if: ${{ secrets.PREBUILTS_TOKEN != '' }}
+      - name: Fetch and merge private prebuilts (if PREBUILTS_TOKEN is set)
+        env:
+          PREBUILTS_TOKEN: ${{ secrets.PREBUILTS_TOKEN }}
         run: |
+          if [ -z "${PREBUILTS_TOKEN}" ]; then
+            echo "PREBUILTS_TOKEN is not set; skipping private prebuilts."
+            exit 0
+          fi
+
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${PREBUILTS_TOKEN}" | base64 -w0)"
+          git -c "http.extraheader=${AUTH_HEADER}" clone --depth 1 \
+            https://github.com/alghiffaryfa19/AuxiliaryOS-prebuilts.git private-prebuilts
+
           PREBUILT="tools/auxos-loader-app/prebuilt"
 
           if [ -f private-prebuilts/jniLibs/arm64-v8a/libwintool.so ]; then
